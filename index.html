@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>北歐極光：五感沉浸 (優化版)</title>
+    
+    <!-- 核心庫 -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&family=Noto+Sans+TC:wght@300;400;500&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #000;
+            color: #fff;
+            margin: 0;
+            overflow: hidden;
+        }
+        
+        .serif { font-family: 'Noto Serif TC', serif; }
+
+        /* 動畫 */
+        .fade-in { animation: fadeIn 1.5s ease-out forwards; }
+        .slide-up { animation: slideUp 0.8s ease-out forwards; opacity: 0; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 玻璃面板 */
+        .glass-panel {
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .glass-modal {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(20px);
+            color: #1f2937;
+        }
+
+        /* 互動動畫特效 */
+        .steam {
+            position: absolute;
+            background: rgba(255,255,255,0.6);
+            border-radius: 50%;
+            animation: steamRise 2s infinite linear;
+            opacity: 0;
+        }
+        @keyframes steamRise {
+            0% { transform: translateY(0) scale(1); opacity: 0.5; }
+            100% { transform: translateY(-20px) scale(1.5); opacity: 0; }
+        }
+
+        /* 導航按鈕光暈 */
+        .nav-btn-glow:hover {
+            box-shadow: 0 0 25px rgba(255, 255, 255, 0.4);
+            background: rgba(255, 255, 255, 0.1);
+            transform: scale(1.1) translateY(-50%);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- 1. Icons ---
+        const Icons = {
+            Play: () => (
+                <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
+                    <path d="M8 5v14l11-7z" />
+                </svg>
+            ),
+            Pause: () => (
+                <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                </svg>
+            ),
+            ChevronRight: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-12 h-12">
+                    <path d="M9 18l6-6-6-6" />
+                </svg>
+            ),
+            ChevronLeft: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-12 h-12">
+                    <path d="M15 18l-6-6 6-6" />
+                </svg>
+            ),
+            ArrowRight: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-6 h-6">
+                    <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+            ),
+            Candle: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-20 h-20">
+                    <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5V5a2 2 0 0 0-4 0v4.5C10 11.1 9 13 9 15a7 7 0 0 0 3 7z" />
+                    <path d="M12 2v2" />
+                </svg>
+            ),
+            Coffee: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-20 h-20">
+                    <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
+                    <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
+                    <line x1="6" y1="1" x2="6" y2="4" />
+                    <line x1="10" y1="1" x2="10" y2="4" />
+                    <line x1="14" y1="1" x2="14" y2="4" />
+                </svg>
+            ),
+            Leaf: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-20 h-20">
+                    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                </svg>
+            ),
+            Wind: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-20 h-20">
+                    <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" />
+                </svg>
+            ),
+            List: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-6 h-6">
+                    <line x1="8" x2="21" y1="6" y2="6" />
+                    <line x1="8" x2="21" y1="12" y2="12" />
+                    <line x1="8" x2="21" y1="18" y2="18" />
+                    <line x1="3" x2="3.01" y1="6" y2="6" />
+                    <line x1="3" x2="3.01" y1="12" y2="12" />
+                    <line x1="3" x2="3.01" y1="18" y2="18" />
+                </svg>
+            ),
+            Close: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-6 h-6">
+                    <line x1="18" x2="6" y1="6" y2="18" />
+                    <line x1="6" x2="18" y1="6" y2="18" />
+                </svg>
+            ),
+            Check: () => (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="w-4 h-4">
+                    <polyline points="20 6 9 17 4 12" />
+                </svg>
+            )
+        };
+
+        // --- 2. 資源 ---
+        const assets = {
+            music: "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=relaxing-mountains-rivers-streams-running-water-18178.mp3", 
+            wind: "https://cdn.pixabay.com/download/audio/2021/08/09/audio_a4632e2d93.mp3?filename=wind-blowing-sfx-12809.mp3",
+            bg: {
+                intro: "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?q=80&w=2070&auto=format&fit=crop",
+                denmark: "https://images.unsplash.com/photo-1603986707328-9844439eb4c9?q=80&w=2070&auto=format&fit=crop",
+                sweden: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=1974&auto=format&fit=crop",
+                finland: "https://images.unsplash.com/photo-1483683804023-6ccdb62f86ef?q=80&w=2070&auto=format&fit=crop",
+                norway: "https://images.unsplash.com/photo-1507272931001-fc06c17e4f43?q=80&w=2070&auto=format&fit=crop",
+                outro: "https://images.unsplash.com/photo-1476610182048-b716b8518aae?q=80&w=2127&auto=format&fit=crop"
+            }
+        };
+
+        // --- 3. 每日清單 ---
+        const dailyChecklist = [
+            { id: 1, text: "做一件讓自己舒服的小事", sub: "泡杯熱飲、看書五分鐘、散步" },
+            { id: 2, text: "丟掉一個不需要的東西", sub: "物品少一點，心就輕一點 (Lagom)" },
+            { id: 3, text: "有 5 分鐘的安靜", sub: "不滑手機，只是呼吸 (芬蘭練習)" },
+            { id: 4, text: "給自己一句溫柔的話", sub: "今天很好，我已經盡力了" },
+            { id: 5, text: "讓家裡一個角落變舒服", sub: "整理桌面、換床單、點盞燈 (Hygge)" },
+            { id: 6, text: "感謝今天的一件小事", sub: "今日美好：喝到好喝的飲料" },
+            { id: 7, text: "做一件「剛剛好」的選擇", sub: "不勉強、不過度、不強求" },
+        ];
+
+        // --- 4. 幻燈片內容 ---
+        const slides = [
+            {
+                id: 'intro',
+                bg: assets.bg.intro,
+                title: "五感北歐",
+                subtitle: "A SENSORY JOURNEY",
+                text: "幸福不是抽象的概念，而是可以聽見、看見的日常。戴上耳機，我們將帶你走入北歐的風雪與微光。",
+                action: "開啟旅程"
+            },
+            {
+                id: 'denmark',
+                bg: assets.bg.denmark,
+                country: "丹麥 DENMARK",
+                concept: "Hygge",
+                meaning: "微光練習",
+                desc: "Hygge 是「有意識地創造溫暖」。當外面風雪交加，丹麥人會點起蠟燭，窩在羊毛毯裡。",
+                activity: "點擊蠟燭，點亮溫暖",
+                instruction: "「今天試著關掉大燈，只留一盞小燈，靜靜喝杯水。」",
+                interactive: "candle"
+            },
+            {
+                id: 'sweden',
+                bg: assets.bg.sweden,
+                country: "瑞典 SWEDEN",
+                concept: "Lagom",
+                meaning: "剛剛好練習",
+                desc: "Lagom 是一種「減法」的智慧。不多、不少，剛剛好。幸福來自於懂得停止追求完美。",
+                activity: "點擊咖啡，放下負擔",
+                instruction: "「試著丟掉一個不用的物品，或拒絕一個多餘的邀約。」",
+                interactive: "coffee"
+            },
+            {
+                id: 'finland',
+                bg: assets.bg.finland,
+                country: "芬蘭 FINLAND",
+                concept: "Sisu",
+                meaning: "安靜練習",
+                desc: "孤獨不是壞事，是讓心沉澱的地方。Sisu 是面對逆境時那份安靜的堅毅。",
+                activity: "點擊風聲，進入安靜",
+                instruction: "「給自己 5 分鐘，不滑手機，不說話，只是聽風的聲音。」",
+                interactive: "silence"
+            },
+            {
+                id: 'norway',
+                bg: assets.bg.norway,
+                country: "挪威 NORWAY",
+                concept: "Friluftsliv",
+                meaning: "自然練習",
+                desc: "「沒有壞天氣，只有穿錯衣服。」擁抱自然，能重置大腦的焦慮。",
+                activity: "點擊樹葉，深呼吸",
+                instruction: "「走出去吧，抬頭看看天空，感受空氣的溫度。」",
+                interactive: "breathe"
+            },
+            {
+                id: 'outro',
+                bg: assets.bg.outro,
+                title: "幸福是習慣",
+                subtitle: "DAILY PRACTICE",
+                text: "旅程結束了。幸福不是大事件，而是微光。請打開右下角的清單，開始今天的練習。",
+                action: "重播旅程"
+            }
+        ];
+
+        // --- 5. 主應用 ---
+        const App = () => {
+            const [currentSlide, setCurrentSlide] = useState(0);
+            const [isPlaying, setIsPlaying] = useState(false);
+            const [volume, setVolume] = useState(0.4);
+            const [showChecklist, setShowChecklist] = useState(false);
+            const [checks, setChecks] = useState({});
+            const [loaded, setLoaded] = useState(false);
+
+            const [interactionState, setInteractionState] = useState({
+                candleLit: false,
+                coffeeSteaming: false,
+                breathing: false,
+                silenceActive: false
+            });
+
+            const musicRef = useRef(null);
+            const sfxRef = useRef(null);
+            const breatheTimeoutRef = useRef(null);
+
+            // 初始化：預載圖片 + 載入 localStorage
+            useEffect(() => {
+                const imagePromises = slides.map((s) => {
+                    return new Promise((resolve) => {
+                        const img = new Image();
+                        img.src = s.bg;
+                        img.onload = resolve;
+                        img.onerror = resolve;
+                    });
+                });
+
+                Promise.all(imagePromises).then(() => setLoaded(true));
+
+                const saved = JSON.parse(localStorage.getItem('nordicChecks')) || {};
+                setChecks(saved);
+
+                // 清理呼吸計時器
+                return () => {
+                    if (breatheTimeoutRef.current) {
+                        clearTimeout(breatheTimeoutRef.current);
+                    }
+                };
+            }, []);
+
+            // 控制播放 / 暫停
+            useEffect(() => {
+                if (!musicRef.current || !sfxRef.current) return;
+
+                if (isPlaying) {
+                    musicRef.current
+                        .play()
+                        .catch(() => {});
+                    sfxRef.current
+                        .play()
+                        .catch(() => {});
+                } else {
+                    musicRef.current.pause();
+                    sfxRef.current.pause();
+                }
+            }, [isPlaying]);
+
+            // 控制音量
+            useEffect(() => {
+                if (!musicRef.current || !sfxRef.current) return;
+                musicRef.current.volume = volume;
+                sfxRef.current.volume = volume * 0.6;
+            }, [volume]);
+
+            const handleStart = () => {
+                setIsPlaying(true);
+                setCurrentSlide(1);
+            };
+
+            const nextSlide = () => {
+                setCurrentSlide((prev) => {
+                    if (prev < slides.length - 1) return prev + 1;
+                    return prev;
+                });
+            };
+
+            const prevSlide = () => {
+                setCurrentSlide((prev) => {
+                    if (prev > 0) return prev - 1;
+                    return prev;
+                });
+            };
+
+            const toggleCheck = (id) => {
+                const newChecks = { ...checks, [id]: !checks[id] };
+                setChecks(newChecks);
+                localStorage.setItem('nordicChecks', JSON.stringify(newChecks));
+            };
+
+            const toggleInteraction = (type) => {
+                setInteractionState((prev) => {
+                    const next = { ...prev };
+                    switch (type) {
+                        case 'candle':
+                            next.candleLit = !prev.candleLit;
+                            break;
+                        case 'coffee':
+                            next.coffeeSteaming = !prev.coffeeSteaming;
+                            break;
+                        case 'silence':
+                            next.silenceActive = !prev.silenceActive;
+                            break;
+                        case 'breathe':
+                            next.breathing = true;
+                            if (breatheTimeoutRef.current) {
+                                clearTimeout(breatheTimeoutRef.current);
+                            }
+                            breatheTimeoutRef.current = setTimeout(() => {
+                                setInteractionState((p) => ({ ...p, breathing: false }));
+                            }, 4000);
+                            break;
+                        default:
+                            break;
+                    }
+                    return next;
+                });
+            };
+
+            const slide = slides[currentSlide];
+
+            if (!loaded) {
+                return (
+                    <div className="h-screen w-full bg-black flex items-center justify-center text-teal-500 animate-pulse">
+                        載入北歐旅程...
+                    </div>
+                );
+            }
+
+            const isIntroOrOutro = slide.id === 'intro' || slide.id === 'outro';
+
+            // 互動是否顯示提示文字
+            const showInstruction =
+                (slide.interactive === 'candle' && interactionState.candleLit) ||
+                (slide.interactive === 'coffee' && interactionState.coffeeSteaming) ||
+                (slide.interactive === 'silence' && interactionState.silenceActive) ||
+                (slide.interactive === 'breathe' && interactionState.breathing);
+
+            return (
+                <div className="relative w-full h-[100dvh] overflow-hidden bg-black select-none">
+                    {/* 背景音樂 & 風聲 */}
+                    <audio ref={musicRef} loop src={assets.music} preload="auto" />
+                    <audio ref={sfxRef} loop src={assets.wind} preload="auto" />
+
+                    {/* 左側大箭頭 */}
+                    {currentSlide > 0 && (
+                        <button
+                            onClick={prevSlide}
+                            className="absolute left-0 top-0 bottom-0 w-20 z-[100] flex items-center justify-center text-white/30 hover:text-white hover:bg-black/20 transition-all cursor-pointer nav-btn-glow"
+                            title="上一頁"
+                        >
+                            <Icons.ChevronLeft />
+                        </button>
+                    )}
+
+                    {/* 右側大箭頭 */}
+                    {currentSlide < slides.length - 1 && (
+                        <button
+                            onClick={nextSlide}
+                            className="absolute right-0 top-0 bottom-0 w-20 z-[100] flex items-center justify-center text-white/30 hover:text-white hover:bg-black/20 transition-all cursor-pointer nav-btn-glow"
+                            title="下一頁"
+                        >
+                            <Icons.ChevronRight />
+                        </button>
+                    )}
+
+                    {/* 音量控制 */}
+                    {currentSlide > 0 && (
+                        <div className="absolute top-6 right-6 z-[90] flex items-center gap-4 glass-panel px-4 py-2 rounded-full fade-in pointer-events-auto">
+                            <button
+                                onClick={() => setIsPlaying((p) => !p)}
+                                className="hover:text-teal-400"
+                            >
+                                {isPlaying ? <Icons.Pause /> : <Icons.Play />}
+                            </button>
+                            <input
+                                type="range"
+                                min="0"
+                                max="1"
+                                step="0.1"
+                                value={volume}
+                                onChange={(e) => setVolume(parseFloat(e.target.value))}
+                                className="w-20 accent-teal-500 h-1 bg-white/20 rounded-lg cursor-pointer"
+                            />
+                        </div>
+                    )}
+
+                    {/* 背景圖層 */}
+                    {slides.map((s, index) => (
+                        <div
+                            key={s.id}
+                            className={`absolute inset-0 bg-cover bg-center transition-all duration-1000 ease-in-out ${
+                                currentSlide === index ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
+                            }`}
+                            style={{ backgroundImage: `url(${s.bg})` }}
+                        >
+                            <div className="absolute inset-0 bg-black/40"></div>
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/30"></div>
+                        </div>
+                    ))}
+
+                    {/* 內容區 */}
+                    <div className="absolute inset-0 flex flex-col justify-center items-center z-30 px-12 text-center pointer-events-none">
+                        {isIntroOrOutro ? (
+                            <div className="slide-up max-w-2xl pointer-events-auto">
+                                <p className="text-teal-400 tracking-[0.4em] text-xs uppercase mb-6 font-bold">
+                                    {slide.subtitle}
+                                </p>
+                                <h1 className="text-5xl md:text-7xl font-serif font-bold mb-8 text-white drop-shadow-2xl">
+                                    {slide.title}
+                                </h1>
+                                <p className="text-lg md:text-xl text-white/90 leading-relaxed mb-12 font-light">
+                                    {slide.text}
+                                </p>
+                                <button
+                                    onClick={
+                                        slide.id === 'outro'
+                                            ? () => {
+                                                  setCurrentSlide(0);
+                                                  setIsPlaying(false);
+                                              }
+                                            : handleStart
+                                    }
+                                    className="px-12 py-4 bg-white/10 hover:bg-white/20 border border-white/40 rounded-full backdrop-blur-md text-white tracking-widest font-bold flex items-center gap-3 mx-auto transition-all hover:scale-105 cursor-pointer shadow-lg"
+                                >
+                                    {slide.action}
+                                    <Icons.ArrowRight />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="slide-up w-full max-w-5xl grid md:grid-cols-2 gap-8 md:gap-16 items-center pointer-events-auto">
+                                {/* 左：文字 */}
+                                <div className="text-left md:pl-8">
+                                    <div className="flex items-center gap-3 mb-4 opacity-80">
+                                        <div className="h-px w-12 bg-teal-400"></div>
+                                        <span className="text-teal-300 tracking-[0.2em] text-xs font-bold uppercase">
+                                            {slide.country}
+                                        </span>
+                                    </div>
+                                    <h2 className="text-5xl md:text-6xl font-serif font-bold mb-4 text-white drop-shadow-lg">
+                                        {slide.concept}
+                                    </h2>
+                                    <p className="text-xl md:text-2xl text-white/90 font-serif italic mb-6">
+                                        "{slide.meaning}"
+                                    </p>
+                                    <p className="text-base md:text-lg text-white/80 leading-relaxed font-light">
+                                        {slide.desc}
+                                    </p>
+                                </div>
+
+                                {/* 右：互動卡片 */}
+                                <div className="glass-panel p-8 rounded-3xl text-center relative hover:bg-black/40 flex flex-col items-center justify-center min-h-[350px] transition-colors">
+                                    <h3 className="text-teal-200 font-bold mb-4 uppercase tracking-widest text-xs">
+                                        DAILY PRACTICE
+                                    </h3>
+                                    <p className="text-lg font-bold mb-2 text-white">{slide.activity}</p>
+
+                                    <div
+                                        className={`transition-opacity duration-1000 mb-6 h-24 flex items-center justify-center ${
+                                            showInstruction ? 'opacity-100' : 'opacity-0'
+                                        }`}
+                                    >
+                                        <p className="text-sm text-teal-100 italic px-4 bg-black/30 p-3 rounded-lg shadow-sm border border-white/10">
+                                            {slide.instruction}
+                                        </p>
+                                    </div>
+
+                                    <div className="cursor-pointer hover:scale-110 transition-transform p-4">
+                                        {slide.interactive === 'candle' && (
+                                            <button
+                                                onClick={() => toggleInteraction('candle')}
+                                                className={
+                                                    interactionState.candleLit
+                                                        ? 'text-orange-300 drop-shadow-[0_0_30px_rgba(251,146,60,0.8)]'
+                                                        : 'text-white/30'
+                                                }
+                                            >
+                                                <Icons.Candle />
+                                            </button>
+                                        )}
+
+                                        {slide.interactive === 'coffee' && (
+                                            <button
+                                                onClick={() => toggleInteraction('coffee')}
+                                                className={`relative ${
+                                                    interactionState.coffeeSteaming
+                                                        ? 'text-amber-200'
+                                                        : 'text-white/30'
+                                                }`}
+                                            >
+                                                {interactionState.coffeeSteaming && (
+                                                    <div className="absolute -top-8 left-1/2 -translate-x-1/2 flex gap-1 justify-center">
+                                                        <div
+                                                            className="w-1 h-4 bg-white/40 rounded-full steam"
+                                                            style={{ animationDelay: '0s' }}
+                                                        ></div>
+                                                        <div
+                                                            className="w-1 h-6 bg-white/40 rounded-full steam"
+                                                            style={{ animationDelay: '0.3s' }}
+                                                        ></div>
+                                                    </div>
+                                                )}
+                                                <Icons.Coffee />
+                                            </button>
+                                        )}
+
+                                        {slide.interactive === 'silence' && (
+                                            <button
+                                                onClick={() => toggleInteraction('silence')}
+                                                className={
+                                                    interactionState.silenceActive
+                                                        ? 'text-teal-200 scale-110'
+                                                        : 'text-white/30'
+                                                }
+                                            >
+                                                <Icons.Wind />
+                                            </button>
+                                        )}
+
+                                        {slide.interactive === 'breathe' && (
+                                            <button
+                                                onClick={() => toggleInteraction('breathe')}
+                                                className={`transition-all duration-[4000ms] ${
+                                                    interactionState.breathing
+                                                        ? 'scale-125 text-teal-300'
+                                                        : 'text-white/30'
+                                                }`}
+                                            >
+                                                <Icons.Leaf />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* 每日清單按鈕 */}
+                    <button
+                        onClick={() => setShowChecklist(true)}
+                        className="absolute bottom-8 right-8 z-[90] p-4 bg-teal-600 text-white rounded-full shadow-lg hover:bg-teal-500 transition-all group active:scale-95 pointer-events-auto cursor-pointer"
+                    >
+                        <Icons.List />
+                    </button>
+
+                    {/* 清單 Modal */}
+                    {showChecklist && (
+                        <div className="absolute inset-0 z-[95] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 fade-in pointer-events-auto">
+                            <div className="glass-modal w-full max-w-md rounded-2xl p-6 relative overflow-hidden max-h-[90vh] overflow-y-auto shadow-2xl">
+                                <button
+                                    onClick={() => setShowChecklist(false)}
+                                    className="absolute top-4 right-4 text-gray-500 hover:text-gray-800"
+                                >
+                                    <Icons.Close />
+                                </button>
+                                <h2 className="text-2xl font-serif font-bold mb-2 text-teal-900">
+                                    每日幸福小清單
+                                </h2>
+                                <p className="text-sm text-gray-500 mb-6">每天挑三樣做就可以。</p>
+
+                                <div className="space-y-3">
+                                    {dailyChecklist.map((item) => {
+                                        const checked = !!checks[item.id];
+                                        return (
+                                            <div
+                                                key={item.id}
+                                                onClick={() => toggleCheck(item.id)}
+                                                className={`flex items-start gap-4 p-4 rounded-xl cursor-pointer transition-all border ${
+                                                    checked
+                                                        ? 'bg-teal-50 border-teal-200'
+                                                        : 'bg-white/50 border-gray-100 hover:bg-white'
+                                                }`}
+                                            >
+                                                <div
+                                                    className={`mt-1 w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
+                                                        checked
+                                                            ? 'bg-teal-500 border-teal-500 text-white'
+                                                            : 'border-gray-300 text-transparent'
+                                                    }`}
+                                                >
+                                                    <Icons.Check />
+                                                </div>
+                                                <div className="text-left">
+                                                    <div
+                                                        className={`font-bold text-gray-800 ${
+                                                            checked
+                                                                ? 'line-through text-gray-400'
+                                                                : ''
+                                                        }`}
+                                                    >
+                                                        {item.text}
+                                                    </div>
+                                                    <div className="text-xs text-gray-500 mt-1">
+                                                        {item.sub}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <button
+                                    onClick={() => setShowChecklist(false)}
+                                    className="w-full mt-6 py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-gray-800"
+                                >
+                                    完成並關閉
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
